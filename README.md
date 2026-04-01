@@ -180,7 +180,3 @@ probability map with a morphological continuity check to produce a refined safe-
 corridor at inference time.
 
 ---
-
-## License
-
-MIT
