@@ -1,0 +1,19 @@
+# Python
+venv/
+__pycache__/
+*.pyc
+*.pyo
+.DS_Store
+
+# Large data — not tracked in git
+data/images/
+data/masks/
+data/videos/
+frames/
+results/
+
+# Model checkpoints (large binary)
+checkpoints/
+
+# Generated outputs
+slides/

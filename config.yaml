@@ -1,0 +1,231 @@
+# =============================================================================
+# Verdigris — Ultrasound Bone Segmentation Configuration
+# =============================================================================
+# All file paths are relative to the project root unless they start with "/".
+# Override any value from the CLI:
+#   python src/train.py --config config.yaml training.lr=1e-4
+# =============================================================================
+
+# ─── Paths ────────────────────────────────────────────────────────────────────
+data:
+  raw_dir: "data/raw"               # Root of per-source raw data
+  processed_dir: "data/processed"   # Output of prepare_data.py
+  images_subdir: "images"           # Relative to processed_dir
+  masks_subdir: "masks"             # Relative to processed_dir
+  split_json: "data/processed/split.json"
+
+  # Source types present in the dataset.
+  # Each must map to a sub-directory under raw_dir.
+  sources:
+    - human
+    - fox
+    - simulator
+
+  # Number of semantic classes (background + bone + soft-tissue = 3).
+  # Set to 4 if using a manually labeled safe-path class.
+  num_classes: 3
+
+  # Class index mapping
+  class_map:
+    background: 0
+    bone: 1
+    soft_tissue: 2      # also used as safe path in 'soft_tissue' mode
+
+  # Expected image dimensions fed to the model (H x W)
+  image_height: 512
+  image_width: 512
+
+  # Image file extension to look for
+  image_ext: ".png"
+  mask_ext: ".png"
+
+# ─── Train / Val / Test split ─────────────────────────────────────────────────
+split:
+  # Number of videos assigned to each partition (total = 15)
+  train_videos: 9
+  val_videos: 3
+  test_videos: 3
+
+  # Stratify so each partition gets an equal share of each source type
+  stratify_by_source: true
+
+  # Random seed for reproducible splits
+  seed: 42
+
+# ─── Model ────────────────────────────────────────────────────────────────────
+model:
+  architecture: "Unet"              # segmentation_models_pytorch architecture
+  encoder: "resnet34"               # Backbone encoder name
+  encoder_weights: "imagenet"       # Pre-trained weights ("imagenet" or null)
+  in_channels: 1                    # 1 = grayscale ultrasound; 3 = RGB
+  activation: null                  # null → raw logits (loss handles softmax)
+
+# ─── Training ─────────────────────────────────────────────────────────────────
+training:
+  epochs: 100
+  batch_size: 8
+  num_workers: 4
+  pin_memory: true
+
+  # Optimiser
+  optimizer: "adamw"                # adam | adamw | sgd
+  lr: 1.0e-4
+  weight_decay: 1.0e-5
+  momentum: 0.9                     # Only used for SGD
+
+  # Learning rate scheduler
+  scheduler: "cosine"               # cosine | plateau | step | none
+  cosine_eta_min: 1.0e-6
+  plateau_patience: 5
+  plateau_factor: 0.5
+  step_size: 20                     # For StepLR
+  step_gamma: 0.1
+
+  # Early stopping
+  early_stop_patience: 15           # Epochs without val improvement before stop
+  early_stop_metric: "val_dice"     # val_loss | val_dice | val_miou
+
+  # Gradient clipping (0 = disabled)
+  grad_clip: 1.0
+
+  # Mixed-precision training
+  use_amp: true
+
+  # Checkpoint
+  checkpoint_dir: "checkpoints"
+  save_every_n_epochs: 10           # Also saves on every val improvement
+
+  # Seed
+  seed: 42
+
+# ─── Loss ─────────────────────────────────────────────────────────────────────
+loss:
+  dice_weight: 0.5
+  ce_weight: 0.5
+
+  # Per-class weights for CrossEntropyLoss (null = uniform).
+  # Order: [background, bone, soft_tissue]
+  # Increase bone weight to penalise bone misses more heavily.
+  class_weights: [0.5, 2.0, 1.5]
+
+  # Dice loss smooth term to avoid division by zero
+  dice_smooth: 1.0
+
+  # Whether to compute Dice per class then average (macro) or globally (micro)
+  dice_mode: "multiclass"           # binary | multiclass
+
+# ─── Augmentation ─────────────────────────────────────────────────────────────
+augmentation:
+  # Applied only during training
+  enabled: true
+
+  horizontal_flip:
+    enabled: true
+    p: 0.5
+
+  vertical_flip:
+    enabled: false          # Uncommon for spine images
+    p: 0.3
+
+  brightness_contrast:
+    enabled: true
+    brightness_limit: 0.2
+    contrast_limit: 0.2
+    p: 0.5
+
+  gaussian_noise:
+    enabled: true
+    var_limit: [10.0, 50.0]  # Simulates ultrasound speckle
+    p: 0.3
+
+  elastic_deform:
+    enabled: true
+    alpha: 120
+    sigma: 6
+    p: 0.3
+
+  grid_distortion:
+    enabled: true
+    p: 0.2
+
+  rotate:
+    enabled: true
+    limit: 15               # Degrees; spine images have limited rotation range
+    p: 0.4
+
+  coarse_dropout:           # Simulates transducer dropout / shadowing
+    enabled: true
+    max_holes: 4
+    max_height: 32
+    max_width: 32
+    p: 0.2
+
+  # Normalisation — use imagenet stats when using RGB/pre-trained encoder,
+  # or ultrasound-specific stats if grayscale-only
+  normalize:
+    mean: [0.485, 0.456, 0.406]   # ImageNet means (3-channel)
+    std: [0.229, 0.224, 0.225]    # ImageNet stds  (3-channel)
+    # For single-channel grayscale, use:
+    # mean: [0.5]
+    # std: [0.5]
+
+# ─── Safe-path logic ──────────────────────────────────────────────────────────
+safe_path:
+  # 'soft_tissue' — class index 2 directly represents the safe path
+  # 'labeled'     — a separately annotated class index 3 is the safe path
+  mode: "soft_tissue"
+
+  # Post-processing: apply morphological continuity check to soft-tissue mask
+  # at inference time to produce a refined needle corridor
+  apply_continuity_check: true
+
+  # Morphological kernel size for the continuity check (pixels)
+  morph_kernel_size: 5
+
+# ─── Visualisation ────────────────────────────────────────────────────────────
+visualisation:
+  # RGBA overlays blended onto the grayscale ultrasound frame
+  bone_color: [255, 0, 0, 160]        # Red,   alpha=160
+  safe_color: [0, 255, 0, 120]        # Green, alpha=120
+  background_color: [0, 0, 0, 0]     # Transparent
+
+  # Probability threshold for binary overlay mask
+  overlay_threshold: 0.5
+
+  # Colourmap for raw probability heatmap (matplotlib name)
+  prob_colormap: "RdYlGn"
+
+# ─── Evaluation ───────────────────────────────────────────────────────────────
+evaluation:
+  batch_size: 4
+  output_dir: "results"
+  save_overlays: true
+  save_prob_maps: true
+  overlay_alpha: 0.45
+
+# ─── Export ───────────────────────────────────────────────────────────────────
+export:
+  output_dir: "exports"
+
+  onnx:
+    enabled: true
+    opset_version: 17
+    dynamic_axes: true          # Allow variable batch size at inference
+    filename: "verdigris.onnx"
+
+  tflite:
+    enabled: true
+    quantize: true              # Post-training integer quantisation
+    filename: "verdigris.tflite"
+
+# ─── Logging ──────────────────────────────────────────────────────────────────
+logging:
+  level: "INFO"                 # DEBUG | INFO | WARNING | ERROR
+  log_dir: "logs"
+  log_file: "train.log"
+
+  # Weights & Biases (pass --wandb flag to train.py to activate)
+  wandb:
+    project: "verdigris"
+    entity: null                # Your W&B username/team, or null for default
+    tags: ["ultrasound", "segmentation", "lumbar-puncture"]
