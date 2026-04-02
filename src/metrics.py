@@ -174,7 +174,7 @@ conf  = np.bincount(3 * all_targets[valid] + all_preds[valid], minlength=9).resh
 
 conf_norm = conf.astype(float) / (conf.sum(axis=1, keepdims=True) + EPS)
 
-fig, ax = plt.subplots(figsize=(6, 5))
+fig, ax = plt.subplots(figsize=(7, 6))
 fig.patch.set_facecolor(BG)
 ax.set_facecolor(BG)
 
@@ -185,9 +185,9 @@ plt.colorbar(im, ax=ax).ax.yaxis.set_tick_params(color=TEXT)
 ax.set_xticks(range(3)); ax.set_yticks(range(3))
 ax.set_xticklabels(CLASS_NAMES, color=TEXT, fontsize=10)
 ax.set_yticklabels(CLASS_NAMES, color=TEXT, fontsize=10)
-ax.set_xlabel("Predicted", color=TEXT, fontsize=11)
-ax.set_ylabel("Actual",    color=TEXT, fontsize=11)
-ax.set_title("Pixel-Level Confusion Matrix (Normalized)", color=TEXT, fontsize=13, fontweight="bold", pad=12)
+ax.set_xlabel("")
+ax.set_ylabel("")
+ax.set_title("")
 
 for i in range(3):
     for j in range(3):
